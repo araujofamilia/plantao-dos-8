@@ -1332,7 +1332,79 @@ const PERFIS = [
     if (a === "reenviar") { enviarAgora(); return; }
   });
 
-  render("topo");
+  window.PLANTAO_INICIA = function () { render("topo"); };
+})();
+</script>
+
+<script>
+/* =====================================================================
+   TRAVA DE HORÁRIO
+   O jogo só abre em ABRE. A hora vem do cabeçalho Date do servidor do
+   GitHub (não do relógio do aparelho). Para tirar a trava, apagar este
+   bloco e trocar a linha window.PLANTAO_INICIA acima por render("topo");
+   ===================================================================== */
+(function () {
+  "use strict";
+  var ABRE = Date.parse("2026-10-28T20:50:00-03:00");
+  var app = document.getElementById("app");
+  var offset = 0, timer = null, aberto = false;
+
+  function agora() { return Date.now() + offset; }
+  function dois(n) { return (n < 10 ? "0" : "") + n; }
+  function fmt(ms) {
+    var s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+    return h > 0 ? h + "h " + dois(m) + "min " + dois(x) + "s" : (m > 0 ? m + "min " + dois(x) + "s" : x + "s");
+  }
+  function sincroniza() {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var t = setTimeout(function () { if (ctl) ctl.abort(); }, 5000);
+    var url = location.href.split("#")[0];
+    url += (url.indexOf("?") < 0 ? "?" : "&") + "hora=" + Date.now();
+    return fetch(url, { method: "HEAD", cache: "no-store", signal: ctl ? ctl.signal : undefined })
+      .then(function (r) {
+        var d = Date.parse(r.headers.get("Date"));
+        if (!isNaN(d)) offset = d - Date.now();
+      })
+      .catch(function () {})
+      .then(function () { clearTimeout(t); });
+  }
+  function abrir() {
+    if (aberto) return;
+    aberto = true; clearInterval(timer);
+    window.PLANTAO_INICIA();
+  }
+  function tela() {
+    var h = '<div class="wrap capa">';
+    h += '<p class="small muted">Fundamentos de Jornalismo · PUC-Campinas · 2026/2</p>';
+    h += '<h1 tabindex="-1">Plantão <span>dos 8</span></h1>';
+    h += '<p class="lede">O plantão abre hoje, quarta-feira (28/10), às 20h50.</p>';
+    h += '<p style="font:700 clamp(2rem,9vw,2.8rem)/1.1 var(--serif);color:var(--cherry);margin:1.4rem 0 .4rem" aria-live="off" id="trava-falta">conferindo o horário…</p>';
+    h += '<p class="small muted">A página libera sozinha na hora marcada, sem precisar recarregar. O horário vem do servidor, não do relógio do celular.</p>';
+    h += '</div>';
+    app.innerHTML = h;
+  }
+  function tick() {
+    var falta = ABRE - agora();
+    var el = document.getElementById("trava-falta");
+    if (falta <= 0) {
+      clearInterval(timer);
+      if (el) el.textContent = "abrindo…";
+      sincroniza().then(function () {
+        if (ABRE - agora() <= 0) abrir();
+        else timer = setInterval(tick, 1000);
+      });
+      return;
+    }
+    if (el) el.textContent = "faltam " + fmt(falta);
+  }
+
+  tela();
+  sincroniza().then(function () {
+    if (ABRE - agora() <= 0) { abrir(); return; }
+    tick();
+    timer = setInterval(tick, 1000);
+    setInterval(sincroniza, 120000);
+  });
 })();
 </script>
 </body>
